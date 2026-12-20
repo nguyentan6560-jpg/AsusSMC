@@ -1,0 +1,33 @@
+name: Build AsusSMC
+
+on:
+  workflow_dispatch:
+  push:
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: MacKernelSDK
+        run: git clone --depth 1 https://github.com/acidanthera/MacKernelSDK
+
+      - name: Lilu and VirtualSMC SDK
+        run: bash Scripts/bootstrap.sh
+
+      - name: Build Debug
+        run: xcodebuild -jobs 1 -configuration Debug MACOSX_DEPLOYMENT_TARGET=10.13 CODE_SIGNING_ALLOWED=NO
+
+      - name: Build Release
+        run: xcodebuild -jobs 1 -configuration Release MACOSX_DEPLOYMENT_TARGET=10.13 CODE_SIGNING_ALLOWED=NO
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AsusSMC-${{ github.sha }}
+          path: |
+            build/Debug/*.zip
+            build/Release/*.zip
+            build/Release/AsusSMCDaemon
+            AsusSMCDaemon/install_daemon.sh
+            AsusSMCDaemon/com.hieplpvip.AsusSMCDaemon.plist
