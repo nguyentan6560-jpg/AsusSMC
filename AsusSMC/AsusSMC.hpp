@@ -24,6 +24,8 @@
 #define ASUS_WMI_DEVID_CPU_FAN_CTRL    0x00110013
 #define ASUS_WMI_DEVID_RSOC            0x00120057
 #define ASUS_WMI_DSTS_PRESENCE_BIT     0x00010000
+#define ASUS_WMI_DEVID_CAMERA_LED_NEG  0x00060078
+#define ASUS_WMI_DEVID_CAMERA_LED      0x00060079
 #define ASUS_WMI_MGMT_GUID             "97845ED0-4E6D-11DE-8A39-0800200C9A66"
 
 #define kDeliverNotifications "RM,deliverNotifications"
@@ -49,6 +51,8 @@ public:
     void letSleep();
     void toggleAirplaneMode();
     void toggleTouchpad();
+    void toggleCamera();
+    uint32_t keyCount {0};
     void toggleALS(bool state);
     void toggleBatteryConservativeMode(bool state);
     void displayOff();
@@ -83,6 +87,8 @@ private:
         kDaemonAirplaneMode = 2,
         kDaemonSleep = 3,
         kDaemonTouchpad = 4,
+        kDaemonMicMute = 5,
+        kDaemonCamera = 6,
     };
 
     static constexpr uint32_t SensorUpdateTimeoutMS {1000};

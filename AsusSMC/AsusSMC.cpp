@@ -480,6 +480,11 @@ bool AsusSMC::refreshFan() {
 }
 
 void AsusSMC::handleMessage(int code) {
+    // UP5401ZA: record every key code so it can be read with ioreg
+    keyCount++;
+    setProperty("LastKeyCode", static_cast<unsigned long long>(code), 32);
+    setProperty("KeyCount", static_cast<unsigned long long>(keyCount), 32);
+
     switch (code) {
         case 0x57: // AC disconnected
         case 0x58: // AC connected
@@ -543,9 +548,22 @@ void AsusSMC::handleMessage(int code) {
             toggleAirplaneMode();
             break;
 
-        case 0xC6:
-        case 0xC7: // ALS Notifcations
+        case 0xC6: // ALS Notifcations
             // ignore
+            break;
+
+        case 0xC7: // UP5401ZA: Keyboard Backlight Up (EC KBLU)
+            if (hasKeyboardBacklight) {
+                dispatchTCReport(kHIDUsage_AV_TopCase_IlluminationUp);
+            }
+            break;
+
+        case 0x7C: // UP5401ZA: Microphone mute (EC _Q16)
+            kev.sendMessage(kDaemonMicMute, 0, 0);
+            break;
+
+        case 0x85: // UP5401ZA: Camera toggle (EC _Q17 / _Q78)
+            toggleCamera();
             break;
 
         case 0xC5: // Keyboard Backlight Down
@@ -591,6 +609,27 @@ void AsusSMC::toggleTouchpad() {
         setProperty("IsTouchpadEnabled", false);
         DBGLOG("atk", "Disabled Touchpad");
     }
+}
+
+void AsusSMC::toggleCamera() {
+    // UP5401ZA DSDT: WMNB DEVS 0x00060078 (CSIM == 0) or 0x00060079 (CSIM == 1)
+    // drive GPIO 0x090E000F (and EC 0x48). DSTS bit 0 reflects the current state.
+    const uint32_t ids[2] = {ASUS_WMI_DEVID_CAMERA_LED_NEG, ASUS_WMI_DEVID_CAMERA_LED};
+    for (uint32_t id : ids) {
+        int st = wmi_get_devstate(id);
+        if (st == -1 || !(st & ASUS_WMI_DSTS_PRESENCE_BIT))
+            continue;
+        uint32_t newval = (st & 1) ? 0 : 1;
+        int ret = wmi_evaluate_method(ASUS_WMI_METHODID_DEVS, id, newval);
+        setProperty("CameraDevID", static_cast<unsigned long long>(id), 32);
+        setProperty("CameraLastSet", static_cast<unsigned long long>(newval), 32);
+        setProperty("CameraSetResult", static_cast<unsigned long long>(static_cast<uint32_t>(ret)), 32);
+        kev.sendMessage(kDaemonCamera, newval, 0);
+        DBGLOG("atk", "Camera dev 0x%x set %u ret %d", id, newval, ret);
+        return;
+    }
+    setProperty("CameraDevID", 0ULL, 32);
+    SYSLOG("atk", "No camera WMI device present");
 }
 
 void AsusSMC::toggleALS(bool state) {
