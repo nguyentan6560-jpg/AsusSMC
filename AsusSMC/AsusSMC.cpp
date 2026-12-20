@@ -552,24 +552,20 @@ void AsusSMC::handleMessage(int code) {
             // ignore
             break;
 
-        case 0xC7: // UP5401ZA: Keyboard Backlight Up (EC KBLU)
-            if (hasKeyboardBacklight) {
-                dispatchTCReport(kHIDUsage_AV_TopCase_IlluminationUp);
-            }
+        case 0xC7: // UP5401ZA: Keyboard Backlight Up (EC KBLU) - drive SKBV directly
+            stepKeyboardBacklight(1);
             break;
 
         case 0x7C: // UP5401ZA: Microphone mute (EC _Q16)
-            kev.sendMessage(kDaemonMicMute, 0, 0);
+            toggleMic();
             break;
 
         case 0x85: // UP5401ZA: Camera toggle (EC _Q17 / _Q78)
             toggleCamera();
             break;
 
-        case 0xC5: // Keyboard Backlight Down
-            if (hasKeyboardBacklight) {
-                dispatchTCReport(kHIDUsage_AV_TopCase_IlluminationDown);
-            }
+        case 0xC5: // Keyboard Backlight Down - UP5401ZA: drive SKBV directly
+            stepKeyboardBacklight(-1);
             break;
 
         case 0xC4: // Keyboard Backlight Up
@@ -609,6 +605,30 @@ void AsusSMC::toggleTouchpad() {
         setProperty("IsTouchpadEnabled", false);
         DBGLOG("atk", "Disabled Touchpad");
     }
+}
+
+void AsusSMC::toggleMic() {
+    // UP5401ZA: kext owns the state, sets the key LED (DEVS 0x00040017), daemon sets input volume
+    micMuted = !micMuted;
+    int ret = wmi_evaluate_method(ASUS_WMI_METHODID_DEVS, ASUS_WMI_DEVID_MICMUTE_LED, micMuted ? 1 : 0);
+    setProperty("MicMuted", micMuted);
+    setProperty("MicLedResult", static_cast<unsigned long long>(static_cast<uint32_t>(ret)), 32);
+    kev.sendMessage(kDaemonMicMute, micMuted ? 1 : 0, 0);
+}
+
+void AsusSMC::stepKeyboardBacklight(int delta) {
+    // UP5401ZA: 4 hardware levels (0..3). SSDT-ASUSKBL SKBV takes 0..15 and shifts by 2.
+    if (!hasKeyboardBacklight)
+        return;
+    kbdLevel += delta;
+    if (kbdLevel < 0) kbdLevel = 0;
+    if (kbdLevel > 3) kbdLevel = 3;
+    OSNumber *arg = OSNumber::withNumber(static_cast<unsigned long long>(kbdLevel * 4), 32);
+    IOReturn r = atkDevice->evaluateObject("SKBV", NULL, (OSObject **)&arg, 1);
+    arg->release();
+    setProperty("KbdLevel", static_cast<unsigned long long>(kbdLevel), 32);
+    setProperty("KbdSKBVResult", static_cast<unsigned long long>(static_cast<uint32_t>(r)), 32);
+    kev.sendMessage(kDaemonKeyboardBacklight, kbdLevel * 16 / 3, 16);
 }
 
 void AsusSMC::toggleCamera() {

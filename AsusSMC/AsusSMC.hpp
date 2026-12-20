@@ -26,6 +26,7 @@
 #define ASUS_WMI_DSTS_PRESENCE_BIT     0x00010000
 #define ASUS_WMI_DEVID_CAMERA_LED_NEG  0x00060078
 #define ASUS_WMI_DEVID_CAMERA_LED      0x00060079
+#define ASUS_WMI_DEVID_MICMUTE_LED     0x00040017
 #define ASUS_WMI_MGMT_GUID             "97845ED0-4E6D-11DE-8A39-0800200C9A66"
 
 #define kDeliverNotifications "RM,deliverNotifications"
@@ -52,7 +53,11 @@ public:
     void toggleAirplaneMode();
     void toggleTouchpad();
     void toggleCamera();
+    void toggleMic();
+    void stepKeyboardBacklight(int delta);
     uint32_t keyCount {0};
+    bool micMuted {false};
+    int kbdLevel {0};
     void toggleALS(bool state);
     void toggleBatteryConservativeMode(bool state);
     void displayOff();
