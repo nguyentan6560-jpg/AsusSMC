@@ -138,12 +138,12 @@ NSString *runAppleScript(NSString *src) {
 }
 
 int savedMicVolume = 75;
-void toggleMicMute() {
+void toggleMicMute(int mute) {
     NSString *cur = runAppleScript(@"input volume of (get volume settings)");
     int vol = cur ? [cur intValue] : 0;
     CGDirectDisplayID currentDisplayId = [NSScreen.mainScreen.deviceDescription [@"NSScreenNumber"] unsignedIntValue];
-    if (vol > 0) {
-        savedMicVolume = vol;
+    if (mute) {
+        if (vol > 0) savedMicVolume = vol;
         runAppleScript(@"set volume input volume 0");
         [[NSClassFromString(@"OSDManager") sharedManager] showImage:OSDGraphicSpeakerMuted onDisplayID:currentDisplayId priority:OSDPriorityDefault msecUntilFade:1000 withText:@"Mic Off"];
         NSLog(@"AsusSMCDaemon: mic muted (was %d)", vol);
@@ -250,7 +250,7 @@ int main(int argc, const char *argv[]) {
                     goToSleep();
                     break;
                 case kDaemonMicMute:
-                    toggleMicMute();
+                    toggleMicMute(message->x);
                     break;
                 case kDaemonCamera:
                     NSLog(@"AsusSMCDaemon: camera toggled, value %d", message->x);
