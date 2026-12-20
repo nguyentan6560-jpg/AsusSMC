@@ -36,6 +36,8 @@ enum {
     kDaemonAirplaneMode = 2,
     kDaemonSleep = 3,
     kDaemonTouchpad = 4,
+    kDaemonMicMute = 5,
+    kDaemonCamera = 6,
 };
 
 struct AsusSMCMessage {
@@ -123,6 +125,32 @@ void goToSleep() {
         // Sierra+
         CGDirectDisplayID currentDisplayId = [NSScreen.mainScreen.deviceDescription [@"NSScreenNumber"] unsignedIntValue];
         [[NSClassFromString(@"OSDManager") sharedManager] showImage:OSDGraphicSleep onDisplayID:currentDisplayId priority:OSDPriorityDefault msecUntilFade:1000];
+    }
+}
+
+// UP5401ZA: microphone mute by input volume (no system mic-mute API)
+NSString *runAppleScript(NSString *src) {
+    NSDictionary *err = nil;
+    NSAppleScript *script = [[NSAppleScript alloc] initWithSource:src];
+    NSAppleEventDescriptor *res = [script executeAndReturnError:&err];
+    if (err) NSLog(@"AsusSMCDaemon AppleScript error: %@", err);
+    return res ? [res stringValue] : nil;
+}
+
+int savedMicVolume = 75;
+void toggleMicMute() {
+    NSString *cur = runAppleScript(@"input volume of (get volume settings)");
+    int vol = cur ? [cur intValue] : 0;
+    CGDirectDisplayID currentDisplayId = [NSScreen.mainScreen.deviceDescription [@"NSScreenNumber"] unsignedIntValue];
+    if (vol > 0) {
+        savedMicVolume = vol;
+        runAppleScript(@"set volume input volume 0");
+        [[NSClassFromString(@"OSDManager") sharedManager] showImage:OSDGraphicSpeakerMuted onDisplayID:currentDisplayId priority:OSDPriorityDefault msecUntilFade:1000 withText:@"Mic Off"];
+        NSLog(@"AsusSMCDaemon: mic muted (was %d)", vol);
+    } else {
+        runAppleScript([NSString stringWithFormat:@"set volume input volume %d", savedMicVolume > 0 ? savedMicVolume : 75]);
+        [[NSClassFromString(@"OSDManager") sharedManager] showImage:OSDGraphicSpeaker onDisplayID:currentDisplayId priority:OSDPriorityDefault msecUntilFade:1000 withText:@"Mic On"];
+        NSLog(@"AsusSMCDaemon: mic unmuted (%d)", savedMicVolume);
     }
 }
 
@@ -220,6 +248,12 @@ int main(int argc, const char *argv[]) {
                     break;
                 case kDaemonSleep:
                     goToSleep();
+                    break;
+                case kDaemonMicMute:
+                    toggleMicMute();
+                    break;
+                case kDaemonCamera:
+                    NSLog(@"AsusSMCDaemon: camera toggled, value %d", message->x);
                     break;
                 //default:
                     //printf("unknown type %d\n", message->type);
