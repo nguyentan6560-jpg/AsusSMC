@@ -565,7 +565,7 @@ void AsusSMC::handleMessage(int code) {
             break;
 
         case 0xC5: // Keyboard Backlight Down - UP5401ZA: drive SKBV directly
-            stepKeyboardBacklight(-1);
+            stepKeyboardBacklight(1); // UP5401ZA: single key, cycles like Windows
             break;
 
         case 0xC4: // Keyboard Backlight Up
@@ -620,9 +620,9 @@ void AsusSMC::stepKeyboardBacklight(int delta) {
     // UP5401ZA: 4 hardware levels (0..3). SSDT-ASUSKBL SKBV takes 0..15 and shifts by 2.
     if (!hasKeyboardBacklight)
         return;
-    kbdLevel += delta;
-    if (kbdLevel < 0) kbdLevel = 0;
-    if (kbdLevel > 3) kbdLevel = 3;
+    // Single key on UP5401ZA: 0 -> 1 -> 2 -> 3 -> 0 (same as Windows)
+    kbdLevel = (kbdLevel + delta) % 4;
+    if (kbdLevel < 0) kbdLevel += 4;
     OSNumber *arg = OSNumber::withNumber(static_cast<unsigned long long>(kbdLevel * 4), 32);
     IOReturn r = atkDevice->evaluateObject("SKBV", NULL, (OSObject **)&arg, 1);
     arg->release();
